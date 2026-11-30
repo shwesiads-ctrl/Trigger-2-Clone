@@ -954,10 +954,13 @@ public:
     explicit LibraryPanel (BTriggerProcessor& p) : proc (p)
     {
         proc.getServerCatalog().addListener (this);
-        juce::Timer::callAfterDelay (2000, [this] {
-            if (! proc.getServerCatalog().hasCatalog())
-                proc.getServerCatalog().refreshCatalog();
-        });
+        {
+            juce::Component::SafePointer<LibraryPanel> safeThis (this);
+            juce::Timer::callAfterDelay (2000, [safeThis] {
+                if (safeThis != nullptr && ! safeThis->proc.getServerCatalog().hasCatalog())
+                    safeThis->proc.getServerCatalog().refreshCatalog();
+            });
+        }
         for (auto* b : { &tabLibrary, &tabPresets })
         {
             b->setClickingTogglesState (true);
