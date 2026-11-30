@@ -43,14 +43,19 @@ target_sources(BTrigger PRIVATE
 
 target_compile_definitions(BTrigger PUBLIC
     JUCE_WEB_BROWSER=0
-    JUCE_USE_CURL=0
+    JUCE_USE_CURL=1
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_USE_MP3AUDIOFORMAT=1
     JUCE_STRICT_REFCOUNTEDPOINTER=1)
 
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    find_package(CURL REQUIRED)
+endif()
+
 target_link_libraries(BTrigger
     PRIVATE
         juce::juce_audio_utils
+        $<$<PLATFORM_ID:Linux>:CURL::libcurl>
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags)

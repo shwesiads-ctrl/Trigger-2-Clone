@@ -948,11 +948,12 @@ private:
 };
 
 // ---------------------------------------------------------------------------------------------
-class LibraryPanel : public Component, public FileDragAndDropTarget, private Timer
+class LibraryPanel : public Component, public FileDragAndDropTarget, public ServerCatalog::Listener, private Timer
 {
 public:
     explicit LibraryPanel (BTriggerProcessor& p) : proc (p)
     {
+        proc.getServerCatalog().addListener (this);
         for (auto* b : { &tabLibrary, &tabPresets })
         {
             b->setClickingTogglesState (true);
@@ -1043,7 +1044,7 @@ public:
         rebuild();
     }
 
-    ~LibraryPanel() override { stopTimer(); job.reset(); tree.setRootItem (nullptr); presetTree.setRootItem (nullptr); }
+    ~LibraryPanel() override { proc.getServerCatalog().removeListener (this); stopTimer(); job.reset(); tree.setRootItem (nullptr); presetTree.setRootItem (nullptr); }
 
     void paint (Graphics& g) override
     {
@@ -1226,17 +1227,92 @@ private:
             std::sort (files.begin(), files.end(), byName);
 
             for (const auto& d : dirs)
-                if (owner.dirVisible (d) && d != BTriggerProcessor::userPresetDir() && d.getFileName() != "User Samples")   // presets live in the Presets tab
+                if (owner.dirVisible (d) && d != BTriggerProcessor::userPresetDir() && d.getFileName() != "User Samples")
                     addSubItem (new LibItem (owner, d));
             for (const auto& f : files)
                 if (owner.fileVisible (f))
                     addSubItem (new LibItem (owner, f));
+
+            const auto factDir = FactorySamples::factoryDir (BTriggerProcessor::libraryRoot());
+            if (file.getParentDirectory() == factDir)
+            {
+                const auto cat = file.getFileName();
+                auto serverSamples = owner.proc.getServerCatalog().getSamplesInCategory (cat);
+                for (const auto& s : serverSamples)
+                    if (! ServerCatalog::localFile (s, factDir).existsAsFile())
+                        addSubItem (new ServerItem (owner, s));
+            }
         }
 
         LibraryPanel& owner;
         File file;
         bool isDir;
     };
+
+    // ---- server catalog: items that can be downloaded from trigger.bartists.info
+    class ServerItem : public TreeViewItem
+    {
+    public:
+        ServerItem (LibraryPanel& o, const ServerCatalog::Sample& s) : owner (o), sample (s) {}
+
+        bool mightContainSubItems() override { return false; }
+        String getUniqueName() const override { return "srv:" + String (sample.id); }
+        int getItemHeight() const override { return 28; }
+
+        void paintItem (Graphics& g, int w, int h) override
+        {
+            if (isSelected())
+            {
+                g.setColour (Colour (0xffc4f230));
+                g.fillRoundedRectangle (1.0f, 1.0f, (float) w - 2.0f, (float) h - 2.0f, 8.0f);
+            }
+
+            // download arrow icon
+            g.setColour (downloading ? kOrange : Colour (0xff57a8e8));
+            Path arrow;
+            const float cx = 10.0f, cy = (float) h * 0.5f;
+            arrow.addTriangle (cx - 4.0f, cy - 3.0f, cx + 4.0f, cy - 3.0f, cx, cy + 4.0f);
+            g.fillPath (arrow);
+            g.fillRect (cx - 1.5f, cy - 7.0f, 3.0f, 5.0f);
+            g.fillRect (cx - 5.0f, cy + 5.0f, 10.0f, 1.5f);
+
+            g.setColour (downloading ? kInk.withAlpha (0.5f) : kInk);
+            g.setFont (bFont (12.5f, false));
+            g.drawText (sample.name + (downloading ? "  ..." : ""), 26, 0, w - 28, h, Justification::centredLeft, true);
+        }
+
+        void itemClicked (const MouseEvent&) override
+        {
+            if (downloading) return;
+            downloading = true;
+            repaintItem();
+            const auto factDir = FactorySamples::factoryDir (BTriggerProcessor::libraryRoot());
+            owner.proc.getServerCatalog().downloadSample (sample, factDir);
+        }
+
+        const ServerCatalog::Sample& getSample() const { return sample; }
+
+    private:
+        LibraryPanel& owner;
+        ServerCatalog::Sample sample;
+        bool downloading = false;
+    };
+
+    void catalogUpdated() override { rebuild(); }
+
+    void downloadFinished (const ServerCatalog::Sample& s, bool ok) override
+    {
+        if (ok)
+        {
+            rebuild();
+            say (s.name + " downloaded");
+        }
+        else
+        {
+            say ("Download failed: " + s.name);
+            rebuild();
+        }
+    }
 
     void openAll (TreeViewItem* item)
     {
