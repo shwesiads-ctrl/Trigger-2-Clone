@@ -29,7 +29,7 @@ public:
 
     ~ServerCatalog() override
     {
-        stopThread (3000);
+        stopThread (5000);
     }
 
     void refreshCatalog()
@@ -140,10 +140,12 @@ private:
 
     void doFetchCatalog()
     {
+        if (threadShouldExit()) return;
+
         juce::URL url (juce::String (kServerBase) + "/api/catalog.php");
         auto opts = juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inAddress)
-                        .withConnectionTimeoutMs (8000)
-                        .withNumRedirectsToFollow (3);
+                        .withConnectionTimeoutMs (4000)
+                        .withNumRedirectsToFollow (2);
         auto stream = url.createInputStream (opts);
         if (stream == nullptr)
         {

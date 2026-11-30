@@ -70,7 +70,6 @@ BTriggerProcessor::BTriggerProcessor()
     }
 
     FactorySamples::install (libraryRoot());
-    serverCatalog.refreshCatalog();
     loadDefaultLayers();
 }
 
