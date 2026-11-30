@@ -144,10 +144,14 @@ private:
 
         juce::URL url (juce::String (kServerBase) + "/api/catalog.php");
         auto opts = juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inAddress)
-                        .withConnectionTimeoutMs (4000)
-                        .withNumRedirectsToFollow (2);
-        auto stream = url.createInputStream (opts);
-        if (stream == nullptr)
+                        .withConnectionTimeoutMs (3000)
+                        .withNumRedirectsToFollow (1);
+
+        std::unique_ptr<juce::InputStream> stream;
+        try { stream = url.createInputStream (opts); }
+        catch (...) { stream = nullptr; }
+
+        if (stream == nullptr || threadShouldExit())
         {
             notifyCatalogUpdated();
             return;

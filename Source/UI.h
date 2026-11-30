@@ -954,8 +954,10 @@ public:
     explicit LibraryPanel (BTriggerProcessor& p) : proc (p)
     {
         proc.getServerCatalog().addListener (this);
-        if (! proc.getServerCatalog().hasCatalog())
-            proc.getServerCatalog().refreshCatalog();
+        juce::Timer::callAfterDelay (2000, [this] {
+            if (! proc.getServerCatalog().hasCatalog())
+                proc.getServerCatalog().refreshCatalog();
+        });
         for (auto* b : { &tabLibrary, &tabPresets })
         {
             b->setClickingTogglesState (true);
