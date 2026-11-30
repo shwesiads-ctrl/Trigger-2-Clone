@@ -1,0 +1,12 @@
+RewriteEngine On
+
+# API clean URLs
+RewriteRule ^api/catalog$ api/catalog.php [L,QSA]
+RewriteRule ^api/download/([0-9]+)$ api/download.php?id=$1 [L,QSA]
+
+# Admin clean URLs
+RewriteRule ^admin/?$ admin/dashboard.php [L]
+
+# Deny direct access to sensitive files
+RewriteRule ^config\.php$ - [F]
+RewriteRule ^includes/ - [F]
