@@ -864,7 +864,18 @@ public:
     bool isInterestedInFileDrag (const StringArray& files) override { return ! files.isEmpty(); }
     void filesDropped (const StringArray& files, int, int) override
     {
-        if (proc.loadLayerFile (index, File (files[0])))
+        const File f (files[0]);
+        if (f.hasFileExtension ("tci"))
+        {
+            const auto dest = BTriggerProcessor::libraryRoot().getChildFile ("My Library");
+            auto res = TCI::convertFile (f, dest, nullptr);
+            if (res.ok && res.outputFile.existsAsFile())
+            {
+                proc.loadLayerFile (index, res.outputFile);
+                repaint();
+            }
+        }
+        else if (proc.loadLayerFile (index, f))
             repaint();
     }
 
@@ -893,7 +904,7 @@ private:
     void openChooser()
     {
         chooser = std::make_unique<FileChooser> ("Choose a sample", File(),
-                                                 "*.wav;*.wave;*.mp3;*.flac;*.ogg;*.aif;*.aiff;*.m4a");
+                                                 "*.wav;*.wave;*.mp3;*.flac;*.ogg;*.aif;*.aiff;*.m4a;*.tci");
         SafePointer<LayerStrip> sp (this);
         chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles,
                               [sp] (const FileChooser& fc)
@@ -902,7 +913,17 @@ private:
                                   {
                                       const auto f = fc.getResult();
                                       if (f.existsAsFile())
-                                          self->proc.loadLayerFile (self->index, f);
+                                      {
+                                          if (f.hasFileExtension ("tci"))
+                                          {
+                                              const auto dest = BTriggerProcessor::libraryRoot().getChildFile ("My Library");
+                                              auto res = TCI::convertFile (f, dest, nullptr);
+                                              if (res.ok && res.outputFile.existsAsFile())
+                                                  self->proc.loadLayerFile (self->index, res.outputFile);
+                                          }
+                                          else
+                                              self->proc.loadLayerFile (self->index, f);
+                                      }
                                       self->repaint();
                                   }
                               });
@@ -1806,28 +1827,24 @@ private:
 
         void run() override
         {
-            int ok = 0, written = 0;
+            int ok = 0;
             String errors;
             const int n = files.size();
             for (int i = 0; i < n && ! threadShouldExit(); ++i)
             {
                 const File f = files[i];
-                const File out = destRoot.getNonexistentChildFile (f.getFileNameWithoutExtension(), {}, false);
-                auto res = TCI::convertFile (f, out, [this, i, n, f] (double p, const String& t)
+                auto res = TCI::convertFile (f, destRoot, [this, i, n, f] (double p, const String& t)
                 {
                     progress = ((double) i + p) / (double) n;
                     setStatus ((n > 1 ? String (i + 1) + "/" + String (n) + "  " : String()) + t);
                     return ! threadShouldExit();
                 });
-                if (res.ok) { ++ok; written += res.written; lastFolder = out; }
+                if (res.ok) { ++ok; lastFolder = destRoot; }
                 else
-                {
-                    out.deleteRecursively();
                     errors << f.getFileName() << ": " << res.error << "  ";
-                }
             }
             const ScopedLock sl (lock);
-            reportText = ok > 0 ? "Converted " + String (written) + " WAVs from " + String (ok) + (ok == 1 ? " TCI" : " TCIs") + (errors.isNotEmpty() ? ". " + errors : String())
+            reportText = ok > 0 ? "Converted " + String (ok) + (ok == 1 ? " TCI" : " TCIs") + (errors.isNotEmpty() ? ". " + errors : String())
                                 : (errors.isNotEmpty() ? errors : String ("Conversion stopped"));
             progress = 1.0;
             finished = true;
@@ -1869,7 +1886,6 @@ private:
         {
             stopTimer();
             const auto report = job->report();
-            const File folder = job->lastFolder;
             job.reset();
             updateBusy();
             search.clear();
@@ -1878,14 +1894,7 @@ private:
             for (int i = 0; i < root->getNumSubItems(); ++i)
                 if (auto* item = dynamic_cast<LibItem*> (root->getSubItem (i)))
                     if (item->getFile().getFileName() == "My Library")
-                    {
                         item->setOpen (true);
-                        if (folder != File())
-                            for (int j = 0; j < item->getNumSubItems(); ++j)
-                                if (auto* kid = dynamic_cast<LibItem*> (item->getSubItem (j)))
-                                    if (kid->getFile() == folder)
-                                        kid->setOpen (true);
-                    }
             say (report);
         }
     }

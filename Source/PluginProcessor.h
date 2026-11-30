@@ -170,6 +170,7 @@ private:
     std::atomic<float>* pDetail = nullptr;
     std::atomic<float>* pOutGain = nullptr;
     std::atomic<float>* pMix = nullptr;
+    std::atomic<float>* pVelocity = nullptr;
     std::atomic<float>* pReplace = nullptr;
     std::atomic<float>* pLvl[kLayers] {};
     std::atomic<float>* pPan[kLayers] {};

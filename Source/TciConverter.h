@@ -684,11 +684,13 @@ struct Result
     bool ok = false;
     juce::String error, summary;
     int written = 0, skipped = 0, stereo = 0;
+    juce::File outputFile;
 };
 
 // progress (0..1, text) returns false to cancel
 using Progress = std::function<bool (double, const juce::String&)>;
 
+// Decode all waves from a TCI, pick the loudest successfully decoded sample, and write it as a single WAV.
 inline Result convertFile (const juce::File& tci, const juce::File& outDir, const Progress& progress)
 {
     Result res;
@@ -720,21 +722,6 @@ inline Result convertFile (const juce::File& tci, const juce::File& outDir, cons
         return res;
     }
     Bytes().swap (data);
-
-    // name: <FAMILY>_<MIC>_V##_RR#.wav from the file name
-    const auto base = tci.getFileNameWithoutExtension();
-    juce::StringArray toks;
-    toks.addTokens (base, " \t", "");
-    toks.removeEmptyStrings();
-    juce::String mic = toks.size() > 1 ? cleanName (toks[toks.size() - 1].toUpperCase()) : juce::String();
-    juce::String family = toks.size() > 1 ? juce::String() : cleanName (base);
-    if (toks.size() > 1)
-    {
-        for (int i = 0; i < toks.size() - 1; ++i)
-            family += cleanName (toks[i]);
-    }
-    if (family.isEmpty()) family = "Sample";
-    if (mic.isEmpty()) mic = "MIC";
 
     struct Item { double pk = 0; int idx = 0; bool skip = false, st = false; Vec a, b; char grade = 'X'; juce::String note; };
     std::vector<Item> items;
@@ -781,65 +768,56 @@ inline Result convertFile (const juce::File& tci, const juce::File& outDir, cons
         items.push_back (std::move (it));
     }
 
-    // velocity layers by attack peak, round robins within layers whose peaks are within 12%
-    std::vector<size_t> ranked;
-    for (size_t i = 0; i < items.size(); ++i)
-        if (! items[i].skip) ranked.push_back (i);
-    std::stable_sort (ranked.begin(), ranked.end(), [&] (size_t a, size_t b) { return items[a].pk < items[b].pk; });
-    std::vector<std::vector<size_t>> groups, cur;
+    // Pick the single best sample: highest grade first, then loudest peak
+    int bestIdx = -1;
+    for (int i = 0; i < (int) items.size(); ++i)
     {
-        std::vector<size_t> g;
-        double mx = 0;
-        for (auto i : ranked)
+        if (items[(size_t) i].skip)
         {
-            if (! g.empty() && items[i].pk / std::max (mx, 1e-9) >= 1.12) { groups.push_back (g); g.clear(); mx = 0; }
-            g.push_back (i);
-            mx = std::max (mx, items[i].pk);
+            ++res.skipped;
+            continue;
         }
-        if (! g.empty()) groups.push_back (g);
+        if (bestIdx < 0)
+        {
+            bestIdx = i;
+            continue;
+        }
+        const auto& cur = items[(size_t) bestIdx];
+        const auto& cand = items[(size_t) i];
+        if (cand.grade < cur.grade || (cand.grade == cur.grade && cand.pk > cur.pk))
+            bestIdx = i;
+    }
+
+    if (bestIdx < 0)
+    {
+        res.error = "No samples could be decoded";
+        return res;
     }
 
     outDir.createDirectory();
-    juce::String map;
-    int total = 0;
-    for (auto& g : groups) total += (int) g.size();
-    int done = 0;
-    for (size_t vi = 0; vi < groups.size(); ++vi)
+    auto& best = items[(size_t) bestIdx];
+    const auto wavName = tci.getFileNameWithoutExtension() + ".wav";
+    const auto outFile = outDir.getChildFile (wavName);
+
+    if (progress && ! progress (0.9, "Writing " + wavName))
     {
-        auto g = groups[vi];
-        std::stable_sort (g.begin(), g.end(), [&] (size_t a, size_t b) { return items[a].pk < items[b].pk; });
-        for (size_t ri = 0; ri < g.size(); ++ri)
-        {
-            auto& it = items[g[ri]];
-            const auto name = family + "_" + mic + "_V" + juce::String (vi + 1).paddedLeft ('0', 2) + "_RR" + juce::String (ri + 1) + ".wav";
-            if (progress && ! progress (0.85 + 0.15 * (double) done / (double) std::max (1, total), "Writing " + name))
-            {
-                res.error = "Cancelled";
-                return res;
-            }
-            std::vector<const Vec*> chans { &it.a };
-            if (it.st) chans.push_back (&it.b);
-            if (writeWav (outDir.getChildFile (name), chans))
-            {
-                ++res.written;
-                if (it.st) ++res.stereo;
-                map << name << " <- wave" << juce::String (it.idx).paddedLeft ('0', 2) << " [" << juce::String::charToString (it.grade) << "] " << it.note << "\n";
-            }
-            ++done;
-        }
+        res.error = "Cancelled";
+        return res;
     }
-    for (auto& it : items)
-        if (it.skip)
-        {
-            ++res.skipped;
-            map << "-- wave" << juce::String (it.idx).paddedLeft ('0', 2) << " skipped: " << it.note << "\n";
-        }
-    outDir.getChildFile ("MAP.txt").replaceWithText (map);
+
+    std::vector<const Vec*> chans { &best.a };
+    if (best.st) chans.push_back (&best.b);
+    if (writeWav (outFile, chans))
+    {
+        res.written = 1;
+        if (best.st) res.stereo = 1;
+        res.outputFile = outFile;
+    }
 
     res.ok = res.written > 0;
     if (! res.ok)
-        res.error = "No samples could be decoded";
-    res.summary = juce::String (res.written) + " WAV" + (res.written == 1 ? "" : "s") + (res.skipped ? ", " + juce::String (res.skipped) + " skipped" : juce::String());
+        res.error = "Failed to write WAV";
+    res.summary = wavName + (res.skipped ? " (" + juce::String (n - res.skipped) + "/" + juce::String (n) + " decoded)" : juce::String());
     if (progress)
         progress (1.0, res.summary);
     return res;

@@ -152,12 +152,13 @@ public:
         kSens.setup (basicPage, vt, "sens", kOrange, [] (double v) { return String ((int) std::round (v)); });
         kRetr.setup (basicPage, vt, "retrig", kOrange, [] (double v) { return String ((int) std::round (v)) + " ms"; });
         kDet.setup (basicPage, vt, "detail", kOrange, [] (double v) { return String ((int) std::round (v)); });
-        KnobUnit* rows[3] = { &kSens, &kRetr, &kDet };
-        for (int r = 0; r < 3; ++r)
+        kVel.setup (basicPage, vt, "velocity", kGreen, [] (double v) { return String ((int) std::round (v)); });
+        KnobUnit* rows[4] = { &kSens, &kRetr, &kDet, &kVel };
+        for (int r = 0; r < 4; ++r)
         {
-            const int y0 = 24 + r * 74;
-            rows[r]->slider.setBounds (888, y0 + 26, 38, 38);
-            rows[r]->pill.setBounds (938, y0 + 30, 80, 28);
+            const int y0 = 24 + r * 56;
+            rows[r]->slider.setBounds (888, y0 + 20, 34, 34);
+            rows[r]->pill.setBounds (934, y0 + 22, 80, 26);
         }
 
         // output
@@ -227,10 +228,10 @@ public:
         g.drawText ("VOLUME", 1066, 122, 96, 16, Justification::centred, false);
         g.drawText ("MIX", 1066, 198, 96, 16, Justification::centred, false);
 
-        g.setFont (bFont (16.0f));
-        const char* names[3] = { "SENSITIVITY", "RETRIGGER", "DETAIL" };
-        for (int r = 0; r < 3; ++r)
-            g.drawText (names[r], 886, 24 + r * 74, 178, 22, Justification::centredLeft, false);
+        g.setFont (bFont (14.0f));
+        const char* names[4] = { "SENSITIVITY", "RETRIGGER", "DETAIL", "VELOCITY" };
+        for (int r = 0; r < 4; ++r)
+            g.drawText (names[r], 886, 24 + r * 56, 178, 18, Justification::centredLeft, false);
     }
 
 private:
@@ -349,7 +350,7 @@ private:
     TextButton trigBtn { String::fromUTF8 ("\xe2\x96\xb6 TRIGGER") };
     TextButton replaceBtn { "REPLACE ORIGINAL" }, addLayerBtn { String::fromUTF8 ("\xef\xbc\x8b ADD LAYER") };
     std::unique_ptr<AudioProcessorValueTreeState::ButtonAttachment> replaceAtt;
-    KnobUnit kIn, kSens, kRetr, kDet, kOut, kMix, kLow, kHigh, kSup;
+    KnobUnit kIn, kSens, kRetr, kDet, kVel, kOut, kMix, kLow, kHigh, kSup;
     Viewport stripView;
     Component stripHolder;
     std::vector<std::unique_ptr<LayerStrip>> strips;
