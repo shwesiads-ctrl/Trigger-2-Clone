@@ -23,11 +23,13 @@ public:
     struct Listener
     {
         virtual ~Listener() = default;
-        virtual void catalogUpdated() = 0;
+        virtual void catalogUpdated (bool success) = 0;
         virtual void downloadFinished (const Sample& sample, bool success) = 0;
     };
 
-    ServerCatalog() : Thread ("ServerCatalog"), alive (std::make_shared<std::atomic<bool>> (true)) {}
+    explicit ServerCatalog (juce::String base = kServerBase)
+        : Thread ("ServerCatalog"), serverBase (std::move (base)),
+          alive (std::make_shared<std::atomic<bool>> (true)) {}
 
     ~ServerCatalog() override
     {
@@ -40,7 +42,6 @@ public:
         {
             const juce::ScopedLock sl (lock);
             pendingRefresh = true;
-            pendingDownloads.clear();
         }
         if (! isThreadRunning())
             startThread (juce::Thread::Priority::low);
@@ -67,17 +68,16 @@ public:
     juce::StringArray getCategories() const
     {
         const juce::ScopedLock sl (lock);
-        juce::StringArray cats;
-        for (const auto& s : samples)
-            if (! cats.contains (s.category))
-                cats.add (s.category);
-        return cats;
+        return catalogFetched ? juce::StringArray { "Kicks", "Snares", "Toms" }
+                              : juce::StringArray {};
     }
 
     void downloadSample (const Sample& s, const juce::File& factoryDir)
     {
-        const juce::ScopedLock sl (lock);
-        pendingDownloads.push_back ({ s, factoryDir });
+        {
+            const juce::ScopedLock sl (lock);
+            pendingDownloads.push_back ({ s, factoryDir });
+        }
         if (! isThreadRunning())
             startThread (juce::Thread::Priority::low);
         else
@@ -141,13 +141,15 @@ private:
             if (haveDl)
                 doDownload (dl);
 
+            bool idle = false;
             {
                 const juce::ScopedLock sl (lock);
-                if (! pendingRefresh && pendingDownloads.empty())
-                {
-                    wait (60000);
-                }
+                idle = ! pendingRefresh && pendingDownloads.empty();
             }
+            // Thread::notify is latched, so work queued between the check and wait
+            // still wakes us. Never hold the catalog lock while sleeping.
+            if (idle)
+                wait (60000);
         }
     }
 
@@ -155,7 +157,7 @@ private:
     {
         if (threadShouldExit()) return;
 
-        juce::URL url (juce::String (kServerBase) + "/api/catalog.php");
+        juce::URL url (serverBase + "/api/catalog.php");
         auto opts = juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inAddress)
                         .withConnectionTimeoutMs (3000)
                         .withNumRedirectsToFollow (1);
@@ -184,7 +186,10 @@ private:
         {
             auto arr = obj->getProperty (cat);
             if (! arr.isArray())
-                continue;
+            {
+                notifyCatalogUpdated();
+                return;
+            }
             for (int i = 0; i < arr.size(); ++i)
             {
                 auto item = arr[i];
@@ -193,10 +198,11 @@ private:
                 s.name     = item.getProperty ("name", "").toString();
                 s.category = cat;
                 s.size     = (int) item.getProperty ("size", 0);
-                s.filename = item.getProperty ("filename", "").toString();
-
-                if (s.filename.isEmpty())
-                    s.filename = juce::File::createLegalFileName (s.name) + ".wav";
+                auto format = item.getProperty ("format", "wav").toString().toLowerCase();
+                if (format != "wav" && format != "wave" && format != "mp3" && format != "tci")
+                    continue;
+                // IDs avoid collisions when two server samples share a display name.
+                s.filename = juce::String (s.id) + "_" + juce::File::createLegalFileName (s.name) + "." + format;
 
                 if (s.id > 0 && s.name.isNotEmpty())
                     parsed.push_back (s);
@@ -208,7 +214,7 @@ private:
             samples = std::move (parsed);
             catalogFetched = true;
         }
-        notifyCatalogUpdated();
+        notifyCatalogUpdated (true);
     }
 
     void doDownload (const DownloadJob& job)
@@ -216,7 +222,7 @@ private:
         const auto dest = localFile (job.sample, job.factoryDir);
         dest.getParentDirectory().createDirectory();
 
-        juce::URL url (juce::String (kServerBase) + "/api/download.php?id=" + juce::String (job.sample.id));
+        juce::URL url (serverBase + "/api/download.php?id=" + juce::String (job.sample.id));
         auto opts = juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inAddress)
                         .withConnectionTimeoutMs (15000)
                         .withNumRedirectsToFollow (3);
@@ -245,15 +251,15 @@ private:
         notifyDownloadFinished (job.sample, ok);
     }
 
-    void notifyCatalogUpdated()
+    void notifyCatalogUpdated (bool success = false)
     {
         auto guard = alive;
-        juce::MessageManager::callAsync ([this, guard]
+        juce::MessageManager::callAsync ([this, guard, success]
         {
             if (! guard->load()) return;
             const juce::ScopedLock sl (listenerLock);
             for (auto* l : listeners)
-                l->catalogUpdated();
+                l->catalogUpdated (success);
         });
     }
 
@@ -276,5 +282,6 @@ private:
     bool catalogFetched = false;
     bool pendingRefresh = false;
     std::vector<DownloadJob> pendingDownloads;
+    const juce::String serverBase;
     std::shared_ptr<std::atomic<bool>> alive;
 };

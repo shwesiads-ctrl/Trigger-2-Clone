@@ -1245,7 +1245,8 @@ private:
             }
 
             for (const auto& d : dirs)
-                if (owner.dirVisible (d) && d != BTriggerProcessor::userPresetDir() && d.getFileName() != "User Samples")
+                if (d != FactorySamples::factoryDir (BTriggerProcessor::libraryRoot())
+                    && owner.dirVisible (d) && d != BTriggerProcessor::userPresetDir() && d.getFileName() != "User Samples")
                     addSubItem (new LibItem (owner, d));
             for (const auto& f : files)
                 if (owner.fileVisible (f))
@@ -1378,7 +1379,11 @@ private:
         String category;
     };
 
-    void catalogUpdated() override { rebuild(); }
+    void catalogUpdated (bool success) override
+    {
+        rebuild();
+        say (success ? "Library refreshed" : "Refresh failed. Try again.");
+    }
 
     void downloadFinished (const ServerCatalog::Sample& s, bool ok) override
     {

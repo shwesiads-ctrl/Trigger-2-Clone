@@ -127,9 +127,12 @@ blend, and **MIX** then sets the balance: 0 % original only, 100 % samples only.
 
 The library lives in `Documents/B Trigger/`.
 
-- **B Trigger Factory** — kicks, snares and toms created the first time the plugin runs. They are modelled
-  sounds (a pitch-dropping shell, overtones, a stick transient, snare wires, a room), not recordings. Import
-  your own samples for a real kit.
+- **REFRESH** — fetches the server library in the background. **Kicks**, **Snares** and **Toms** appear in
+  the library after a successful refresh, including categories that are currently empty. No server list is
+  fetched automatically at startup. Click a server sample to download it; click again to preview it, or
+  double-click the downloaded sample to load it into a layer.
+- The old **B Trigger Factory** library is moved to the Trash / Recycle Bin once when upgrading. The app no
+  longer lists local factory folders; downloaded server samples are cached separately from **My Library**.
 - **My Library** — **IMPORT TO MY LIBRARY** copies WAV, MP3, FLAC, OGG, AIFF and M4A files in. You can also drop
   files straight onto the library or onto a layer.
 - Click a file to hear it; double-click to load it into the first empty layer.
