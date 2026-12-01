@@ -131,6 +131,9 @@ The library lives in `Documents/B Trigger/`.
   the library after a successful refresh, including categories that are currently empty. No server list is
   fetched automatically at startup. Click a server sample to download it; click again to preview it, or
   double-click the downloaded sample to load it into a layer.
+  Server TCI files are converted to WAV inside their server category, where they can be previewed, loaded
+  or dragged onto layers. REFRESH moves older server conversions out of My Library into their category.
+  Files you import yourself still go into My Library.
 - The old **B Trigger Factory** library is moved to the Trash / Recycle Bin once when upgrading. The app no
   longer lists local factory folders; downloaded server samples are cached separately from **My Library**.
 - **My Library** — **IMPORT TO MY LIBRARY** copies WAV, MP3, FLAC, OGG, AIFF and M4A files in. You can also drop

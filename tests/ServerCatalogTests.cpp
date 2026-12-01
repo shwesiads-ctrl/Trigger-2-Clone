@@ -78,6 +78,29 @@ int main (int argc, char** argv)
         pumpUntil ([&] { return listener.downloads == 3; });
         require (! listener.success && ! catalog.isDownloaded (shortFile, cache),
                  "incomplete downloads must not be cached");
+        auto tci = samples[0];
+        tci.filename = "9_Legacy.tci";
+        const auto raw = ServerCatalog::localFile (tci, cache);
+        const auto wav = ServerCatalog::playbackFile (tci, cache);
+        require (wav.hasFileExtension ("wav") && wav.getParentDirectory() == cache.getChildFile ("Kicks"),
+                 "converted WAV must stay inside the server category");
+        const auto library = cache.getChildFile ("My Library");
+        library.createDirectory();
+        const auto legacy = library.getChildFile (wav.getFileName());
+        legacy.replaceWithText ("legacy converted audio");
+        const auto ownSample = library.getChildFile ("own.wav");
+        ownSample.replaceWithText ("user recording");
+        ServerCatalog::migrateConvertedSample (tci, cache, library);
+        require (legacy.existsAsFile(), "must not move files without a corresponding cached TCI");
+        raw.replaceWithText ("cached tci");
+        ServerCatalog::migrateConvertedSample (tci, cache, library);
+        require (! legacy.exists() && wav.loadFileAsString() == "legacy converted audio",
+                 "legacy conversion must move from My Library into Kicks");
+        require (ownSample.loadFileAsString() == "user recording", "user recordings must stay untouched");
+        legacy.replaceWithText ("keep this extra file");
+        ServerCatalog::migrateConvertedSample (tci, cache, library);
+        require (legacy.existsAsFile() && wav.loadFileAsString() == "legacy converted audio",
+                 "migration must not overwrite existing category audio");
         cache.deleteRecursively();
         catalog.removeListener (&listener);
         ServerCatalog unavailable (juce::String (argv[1]) + "/unavailable");

@@ -1267,6 +1267,12 @@ private:
         bool mightContainSubItems() override { return false; }
         String getUniqueName() const override { return "srv:" + String (sample.id); }
         int getItemHeight() const override { return 28; }
+        var getDragSourceDescription() override
+        {
+            const auto file = ServerCatalog::playbackFile (sample,
+                FactorySamples::factoryDir (BTriggerProcessor::libraryRoot()));
+            return file.existsAsFile() ? var ("BT:" + file.getFullPathName()) : var();
+        }
 
         void paintItem (Graphics& g, int w, int h) override
         {
@@ -1277,7 +1283,8 @@ private:
             }
 
             const auto factDir = FactorySamples::factoryDir (BTriggerProcessor::libraryRoot());
-            const bool downloaded = ServerCatalog::localFile (sample, factDir).existsAsFile();
+            const auto playable = ServerCatalog::playbackFile (sample, factDir);
+            const bool downloaded = playable.existsAsFile();
 
             if (downloaded)
             {
@@ -1299,7 +1306,9 @@ private:
 
             g.setColour (downloading ? kInk.withAlpha (0.5f) : kInk);
             g.setFont (bFont (12.5f, false));
-            g.drawText (sample.name + (downloading ? "  ..." : ""), 26, 0, w - 28, h, Justification::centredLeft, true);
+            g.drawText (sample.name + (downloaded ? playable.getFileExtension() : String())
+                           + (downloading ? "  ..." : ""),
+                        26, 0, w - 28, h, Justification::centredLeft, true);
         }
 
         void itemClicked (const MouseEvent& e) override
@@ -1381,6 +1390,10 @@ private:
 
     void catalogUpdated (bool success) override
     {
+        if (success)
+            for (const auto& sample : proc.getServerCatalog().getSamples())
+                ServerCatalog::migrateConvertedSample (sample,
+                    FactorySamples::factoryDir (BTriggerProcessor::libraryRoot()), myLibrary());
         rebuild();
         say (success ? "Library refreshed" : "Refresh failed. Try again.");
     }
@@ -1393,7 +1406,7 @@ private:
             say (s.name + " downloaded");
             const auto file = ServerCatalog::localFile (s, FactorySamples::factoryDir (BTriggerProcessor::libraryRoot()));
             if (file.hasFileExtension ("tci"))
-                startTciConversion (Array<File> { file });
+                startTciConversion (Array<File> { file }, file.getParentDirectory());
         }
         else
         {
@@ -1405,7 +1418,16 @@ private:
     void serverFileClicked (const File& file, bool load)
     {
         if (file.hasFileExtension ("tci"))
-            startTciConversion (Array<File> { file });
+        {
+            const auto wav = file.withFileExtension ("wav");
+            if (wav.existsAsFile())
+            {
+                if (load) fileDoubleClicked (wav);
+                else fileClicked (wav);
+            }
+            else
+                startTciConversion (Array<File> { file }, file.getParentDirectory());
+        }
         else if (load)
             fileDoubleClicked (file);
         else
@@ -2035,13 +2057,18 @@ private:
 
     void startTciConversion (const Array<File>& tcis)
     {
+        startTciConversion (tcis, myLibrary());
+    }
+
+    void startTciConversion (const Array<File>& tcis, const File& destination)
+    {
         if (job != nullptr)
         {
             say ("Still converting. Wait for it to finish.");
             return;
         }
-        myLibrary().createDirectory();
-        job = std::make_unique<TciJob> (tcis, myLibrary());
+        destination.createDirectory();
+        job = std::make_unique<TciJob> (tcis, destination);
         progressValue = 0.0;
         job->startThread();
         updateBusy();
@@ -2061,15 +2088,22 @@ private:
         {
             stopTimer();
             const auto report = job->report();
+            const auto destination = job->lastFolder;
             job.reset();
             updateBusy();
             search.clear();
             query = {};
             rebuild();
             for (int i = 0; i < root->getNumSubItems(); ++i)
+            {
                 if (auto* item = dynamic_cast<LibItem*> (root->getSubItem (i)))
-                    if (item->getFile().getFileName() == "My Library")
+                    if (item->getFile() == destination)
                         item->setOpen (true);
+                if (auto* item = dynamic_cast<ServerCategoryItem*> (root->getSubItem (i)))
+                    if (destination.isAChildOf (FactorySamples::factoryDir (BTriggerProcessor::libraryRoot()))
+                        && item->getUniqueName() == "srvcat:" + destination.getFileName())
+                        item->setOpen (true);
+            }
             say (report);
         }
     }

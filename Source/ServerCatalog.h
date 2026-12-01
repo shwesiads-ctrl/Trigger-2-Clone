@@ -94,6 +94,27 @@ public:
         return factoryDir.getChildFile (s.category).getChildFile (s.filename);
     }
 
+    static juce::File playbackFile (const Sample& s, const juce::File& factoryDir)
+    {
+        const auto file = localFile (s, factoryDir);
+        return file.hasFileExtension ("tci") ? file.withFileExtension ("wav") : file;
+    }
+
+    static void migrateConvertedSample (const Sample& s, const juce::File& factoryDir,
+                                       const juce::File& myLibrary)
+    {
+        const auto source = localFile (s, factoryDir);
+        if (! source.hasFileExtension ("tci") || ! source.existsAsFile())
+            return;
+        const auto dest = playbackFile (s, factoryDir);
+        const auto legacy = myLibrary.getChildFile (dest.getFileName());
+        if (! dest.exists() && legacy.existsAsFile())
+        {
+            dest.getParentDirectory().createDirectory();
+            legacy.moveFileTo (dest);
+        }
+    }
+
     void addListener (Listener* l)
     {
         const juce::ScopedLock sl (listenerLock);
