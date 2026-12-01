@@ -39,14 +39,17 @@ juce_add_plugin(BTrigger
 target_sources(BTrigger PRIVATE
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
-    Source/FactorySamples.cpp)
+    Source/FactorySamples.cpp
+    Source/StandaloneApp.cpp)
 
 target_compile_definitions(BTrigger PUBLIC
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=$<IF:$<PLATFORM_ID:Linux>,1,0>
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_USE_MP3AUDIOFORMAT=1
-    JUCE_STRICT_REFCOUNTEDPOINTER=1)
+    JUCE_STRICT_REFCOUNTEDPOINTER=1
+    JUCE_DIRECTSOUND=0
+    JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP=1)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(CURL REQUIRED)
