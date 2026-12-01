@@ -1234,22 +1234,19 @@ private:
             std::sort (dirs.begin(), dirs.end(), byName);
             std::sort (files.begin(), files.end(), byName);
 
+            if (file == BTriggerProcessor::libraryRoot())
+            {
+                auto categories = owner.proc.getServerCatalog().getCategories();
+                for (const auto& cat : categories)
+                    addSubItem (new ServerCategoryItem (owner, cat));
+            }
+
             for (const auto& d : dirs)
                 if (owner.dirVisible (d) && d != BTriggerProcessor::userPresetDir() && d.getFileName() != "User Samples")
                     addSubItem (new LibItem (owner, d));
             for (const auto& f : files)
                 if (owner.fileVisible (f))
                     addSubItem (new LibItem (owner, f));
-
-            const auto factDir = FactorySamples::factoryDir (BTriggerProcessor::libraryRoot());
-            if (file.getParentDirectory() == factDir)
-            {
-                const auto cat = file.getFileName();
-                auto serverSamples = owner.proc.getServerCatalog().getSamplesInCategory (cat);
-                for (const auto& s : serverSamples)
-                    if (! ServerCatalog::localFile (s, factDir).existsAsFile())
-                        addSubItem (new ServerItem (owner, s));
-            }
         }
 
         LibraryPanel& owner;
@@ -1275,27 +1272,52 @@ private:
                 g.fillRoundedRectangle (1.0f, 1.0f, (float) w - 2.0f, (float) h - 2.0f, 8.0f);
             }
 
-            // download arrow icon
-            g.setColour (downloading ? kOrange : Colour (0xff57a8e8));
-            Path arrow;
-            const float cx = 10.0f, cy = (float) h * 0.5f;
-            arrow.addTriangle (cx - 4.0f, cy - 3.0f, cx + 4.0f, cy - 3.0f, cx, cy + 4.0f);
-            g.fillPath (arrow);
-            g.fillRect (cx - 1.5f, cy - 7.0f, 3.0f, 5.0f);
-            g.fillRect (cx - 5.0f, cy + 5.0f, 10.0f, 1.5f);
+            const auto factDir = FactorySamples::factoryDir (BTriggerProcessor::libraryRoot());
+            const bool downloaded = ServerCatalog::localFile (sample, factDir).existsAsFile();
+
+            if (downloaded)
+            {
+                g.setColour (kInk);
+                static const float hs[6] = { 3.0f, 8.0f, 13.0f, 9.0f, 6.0f, 2.0f };
+                for (int i = 0; i < 6; ++i)
+                    g.fillRoundedRectangle (4.0f + (float) i * 3.0f, (float) h * 0.5f - hs[i] * 0.5f, 1.8f, hs[i], 0.9f);
+            }
+            else
+            {
+                g.setColour (downloading ? kOrange : Colour (0xff57a8e8));
+                Path arrow;
+                const float cx = 10.0f, cy = (float) h * 0.5f;
+                arrow.addTriangle (cx - 4.0f, cy - 3.0f, cx + 4.0f, cy - 3.0f, cx, cy + 4.0f);
+                g.fillPath (arrow);
+                g.fillRect (cx - 1.5f, cy - 7.0f, 3.0f, 5.0f);
+                g.fillRect (cx - 5.0f, cy + 5.0f, 10.0f, 1.5f);
+            }
 
             g.setColour (downloading ? kInk.withAlpha (0.5f) : kInk);
             g.setFont (bFont (12.5f, false));
             g.drawText (sample.name + (downloading ? "  ..." : ""), 26, 0, w - 28, h, Justification::centredLeft, true);
         }
 
-        void itemClicked (const MouseEvent&) override
+        void itemClicked (const MouseEvent& e) override
         {
+            const auto factDir = FactorySamples::factoryDir (BTriggerProcessor::libraryRoot());
+            if (ServerCatalog::localFile (sample, factDir).existsAsFile())
+            {
+                owner.fileClicked (ServerCatalog::localFile (sample, factDir));
+                return;
+            }
             if (downloading) return;
             downloading = true;
             repaintItem();
-            const auto factDir = FactorySamples::factoryDir (BTriggerProcessor::libraryRoot());
             owner.proc.getServerCatalog().downloadSample (sample, factDir);
+        }
+
+        void itemDoubleClicked (const MouseEvent&) override
+        {
+            const auto factDir = FactorySamples::factoryDir (BTriggerProcessor::libraryRoot());
+            const auto f = ServerCatalog::localFile (sample, factDir);
+            if (f.existsAsFile())
+                owner.fileDoubleClicked (f);
         }
 
         const ServerCatalog::Sample& getSample() const { return sample; }
@@ -1304,6 +1326,53 @@ private:
         LibraryPanel& owner;
         ServerCatalog::Sample sample;
         bool downloading = false;
+    };
+
+    class ServerCategoryItem : public TreeViewItem
+    {
+    public:
+        ServerCategoryItem (LibraryPanel& o, const String& cat) : owner (o), category (cat) {}
+
+        bool mightContainSubItems() override { return true; }
+        String getUniqueName() const override { return "srvcat:" + category; }
+        int getItemHeight() const override { return 28; }
+
+        void itemOpennessChanged (bool isNowOpen) override
+        {
+            if (isNowOpen)
+                populate();
+            else
+                clearSubItems();
+        }
+
+        void paintItem (Graphics& g, int w, int h) override
+        {
+            if (isSelected())
+            {
+                g.setColour (Colours::white.withAlpha (0.35f));
+                g.fillRoundedRectangle (1.0f, 1.0f, (float) w - 2.0f, (float) h - 2.0f, 8.0f);
+            }
+            g.setColour (Colour (0xff57a8e8));
+            g.fillRoundedRectangle (3.0f, (float) h * 0.5f - 6.0f, 17.0f, 13.0f, 3.0f);
+            g.fillRoundedRectangle (3.0f, (float) h * 0.5f - 9.0f, 8.0f, 5.0f, 2.0f);
+            g.setColour (kInk);
+            g.setFont (bFont (13.0f));
+            g.drawText (category, 26, 0, w - 28, h, Justification::centredLeft, true);
+        }
+
+        void itemClicked (const MouseEvent&) override { setOpen (! isOpen()); }
+
+    private:
+        void populate()
+        {
+            clearSubItems();
+            auto samples = owner.proc.getServerCatalog().getSamplesInCategory (category);
+            for (const auto& s : samples)
+                addSubItem (new ServerItem (owner, s));
+        }
+
+        LibraryPanel& owner;
+        String category;
     };
 
     void catalogUpdated() override { rebuild(); }

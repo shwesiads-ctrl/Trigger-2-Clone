@@ -3,6 +3,8 @@
 #include <juce_events/juce_events.h>
 #include <vector>
 #include <functional>
+#include <memory>
+#include <atomic>
 
 class ServerCatalog : private juce::Thread
 {
@@ -25,10 +27,11 @@ public:
         virtual void downloadFinished (const Sample& sample, bool success) = 0;
     };
 
-    ServerCatalog() : Thread ("ServerCatalog") {}
+    ServerCatalog() : Thread ("ServerCatalog"), alive (std::make_shared<std::atomic<bool>> (true)) {}
 
     ~ServerCatalog() override
     {
+        alive->store (false);
         stopThread (5000);
     }
 
@@ -59,6 +62,16 @@ public:
             if (s.category.equalsIgnoreCase (cat))
                 out.push_back (s);
         return out;
+    }
+
+    juce::StringArray getCategories() const
+    {
+        const juce::ScopedLock sl (lock);
+        juce::StringArray cats;
+        for (const auto& s : samples)
+            if (! cats.contains (s.category))
+                cats.add (s.category);
+        return cats;
     }
 
     void downloadSample (const Sample& s, const juce::File& factoryDir)
@@ -234,8 +247,10 @@ private:
 
     void notifyCatalogUpdated()
     {
-        juce::MessageManager::callAsync ([this]
+        auto guard = alive;
+        juce::MessageManager::callAsync ([this, guard]
         {
+            if (! guard->load()) return;
             const juce::ScopedLock sl (listenerLock);
             for (auto* l : listeners)
                 l->catalogUpdated();
@@ -244,8 +259,10 @@ private:
 
     void notifyDownloadFinished (const Sample& s, bool ok)
     {
-        juce::MessageManager::callAsync ([this, s, ok]
+        auto guard = alive;
+        juce::MessageManager::callAsync ([this, guard, s, ok]
         {
+            if (! guard->load()) return;
             const juce::ScopedLock sl (listenerLock);
             for (auto* l : listeners)
                 l->downloadFinished (s, ok);
@@ -259,4 +276,5 @@ private:
     bool catalogFetched = false;
     bool pendingRefresh = false;
     std::vector<DownloadJob> pendingDownloads;
+    std::shared_ptr<std::atomic<bool>> alive;
 };
