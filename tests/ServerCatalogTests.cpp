@@ -62,6 +62,22 @@ int main (int argc, char** argv)
         catalog.downloadSample (samples[0], cache);
         pumpUntil ([&] { return listener.downloads == 1; });
         require (listener.success && catalog.isDownloaded (samples[0], cache), "download failed");
+        require (ServerCatalog::localFile (samples[0], cache).getSize() == 256,
+                 "downloaded file size mismatch");
+        auto missing = samples[0];
+        missing.id = 404;
+        missing.filename = "missing.wav";
+        catalog.downloadSample (missing, cache);
+        pumpUntil ([&] { return listener.downloads == 2; });
+        require (! listener.success && ! catalog.isDownloaded (missing, cache),
+                 "HTTP errors must not be cached as samples");
+        auto shortFile = samples[0];
+        shortFile.id = 3;
+        shortFile.filename = "short.wav";
+        catalog.downloadSample (shortFile, cache);
+        pumpUntil ([&] { return listener.downloads == 3; });
+        require (! listener.success && ! catalog.isDownloaded (shortFile, cache),
+                 "incomplete downloads must not be cached");
         cache.deleteRecursively();
         catalog.removeListener (&listener);
         ServerCatalog unavailable (juce::String (argv[1]) + "/unavailable");

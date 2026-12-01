@@ -15,6 +15,9 @@ class Handler(BaseHTTPRequestHandler):
             }).encode()
         elif self.path == "/api/download.php?id=1":
             body = bytes(256)
+        elif self.path == "/api/download.php?id=3":
+            # A successful HTTP response with fewer bytes than the catalog promises.
+            body = bytes(128)
         else:
             self.send_error(404)
             return

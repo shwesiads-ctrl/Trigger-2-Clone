@@ -1307,7 +1307,7 @@ private:
             const auto factDir = FactorySamples::factoryDir (BTriggerProcessor::libraryRoot());
             if (ServerCatalog::localFile (sample, factDir).existsAsFile())
             {
-                owner.fileClicked (ServerCatalog::localFile (sample, factDir));
+                owner.serverFileClicked (ServerCatalog::localFile (sample, factDir), false);
                 return;
             }
             if (downloading) return;
@@ -1321,7 +1321,7 @@ private:
             const auto factDir = FactorySamples::factoryDir (BTriggerProcessor::libraryRoot());
             const auto f = ServerCatalog::localFile (sample, factDir);
             if (f.existsAsFile())
-                owner.fileDoubleClicked (f);
+                owner.serverFileClicked (f, true);
         }
 
         const ServerCatalog::Sample& getSample() const { return sample; }
@@ -1391,12 +1391,25 @@ private:
         {
             rebuild();
             say (s.name + " downloaded");
+            const auto file = ServerCatalog::localFile (s, FactorySamples::factoryDir (BTriggerProcessor::libraryRoot()));
+            if (file.hasFileExtension ("tci"))
+                startTciConversion (Array<File> { file });
         }
         else
         {
             say ("Download failed: " + s.name);
             rebuild();
         }
+    }
+
+    void serverFileClicked (const File& file, bool load)
+    {
+        if (file.hasFileExtension ("tci"))
+            startTciConversion (Array<File> { file });
+        else if (load)
+            fileDoubleClicked (file);
+        else
+            fileClicked (file);
     }
 
     void openAll (TreeViewItem* item)

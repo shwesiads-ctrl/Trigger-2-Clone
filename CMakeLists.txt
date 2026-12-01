@@ -62,3 +62,17 @@ target_link_libraries(BTrigger
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags)
+
+option(BTRIGGER_BUILD_TESTS "Build catalog/download regression tests" OFF)
+if(BTRIGGER_BUILD_TESTS)
+    juce_add_console_app(BTriggerCatalogTests PRODUCT_NAME "BTriggerCatalogTests")
+    target_sources(BTriggerCatalogTests PRIVATE tests/ServerCatalogTests.cpp)
+    target_include_directories(BTriggerCatalogTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_compile_definitions(BTriggerCatalogTests PRIVATE
+        JUCE_MODAL_LOOPS_PERMITTED=1
+        JUCE_USE_CURL=$<IF:$<PLATFORM_ID:Linux>,1,0>)
+    target_link_libraries(BTriggerCatalogTests PRIVATE
+        juce::juce_core juce::juce_events
+        $<$<PLATFORM_ID:Linux>:CURL::libcurl>
+        juce::juce_recommended_config_flags)
+endif()

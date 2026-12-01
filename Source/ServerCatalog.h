@@ -223,29 +223,42 @@ private:
         dest.getParentDirectory().createDirectory();
 
         juce::URL url (serverBase + "/api/download.php?id=" + juce::String (job.sample.id));
+        int statusCode = 0;
         auto opts = juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inAddress)
                         .withConnectionTimeoutMs (15000)
+                        .withStatusCode (&statusCode)
                         .withNumRedirectsToFollow (3);
         auto stream = url.createInputStream (opts);
 
         bool ok = false;
-        if (stream != nullptr)
+        if (stream != nullptr && statusCode == 200)
         {
             juce::TemporaryFile tmp (dest);
-            juce::FileOutputStream fos (tmp.getFile());
-            if (fos.openedOk())
+            bool complete = false;
             {
-                char buf[8192];
-                while (! threadShouldExit())
+                juce::FileOutputStream fos (tmp.getFile());
+                if (fos.openedOk())
                 {
-                    int read = stream->read (buf, sizeof (buf));
-                    if (read <= 0) break;
-                    fos.write (buf, (size_t) read);
+                    juce::int64 total = 0;
+                    char buf[8192];
+                    while (! threadShouldExit())
+                    {
+                        const int read = stream->read (buf, sizeof (buf));
+                        if (read <= 0) break;
+                        if (! fos.write (buf, (size_t) read)) break;
+                        total += read;
+                    }
+                    fos.flush();
+                    const auto expected = stream->getTotalLength();
+                    complete = ! threadShouldExit() && fos.getStatus().wasOk() && total > 100
+                               && (expected < 0 || total == expected)
+                               && (job.sample.size <= 0 || total == job.sample.size);
                 }
-                fos.flush();
-                if (fos.getStatus().wasOk() && tmp.getFile().getSize() > 100)
-                    ok = tmp.overwriteTargetFileWithTemporary();
             }
+            // Windows opens FileOutputStream without FILE_SHARE_DELETE. Its handle
+            // must be closed before TemporaryFile can rename it to the cache path.
+            if (complete)
+                ok = tmp.overwriteTargetFileWithTemporary();
         }
 
         notifyDownloadFinished (job.sample, ok);

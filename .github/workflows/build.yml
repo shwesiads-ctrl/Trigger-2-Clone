@@ -19,7 +19,7 @@ jobs:
         include:
           - os: windows-latest
             name: Windows
-            extra: ""
+            extra: "-DBTRIGGER_BUILD_TESTS=ON"
           - os: macos-latest
             name: macOS
             extra: -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
@@ -34,6 +34,10 @@ jobs:
 
       - name: Build the plugin (VST3, AU on macOS, and the standalone)
         run: cmake --build build --config Release --parallel
+
+      - name: Test catalog and Windows downloads
+        if: matrix.name == 'Windows'
+        run: python tests/run_catalog_tests.py --binary build/BTriggerCatalogTests_artefacts/Release/BTriggerCatalogTests.exe
 
       - name: Collect
         shell: bash
