@@ -864,7 +864,18 @@ public:
     bool isInterestedInFileDrag (const StringArray& files) override { return ! files.isEmpty(); }
     void filesDropped (const StringArray& files, int, int) override
     {
-        if (proc.loadLayerFile (index, File (files[0])))
+        const File f (files[0]);
+        if (f.hasFileExtension ("tci"))
+        {
+            const auto dest = BTriggerProcessor::libraryRoot().getChildFile ("My Library");
+            auto res = TCI::convertFile (f, dest, nullptr);
+            if (res.ok && res.outputFile.existsAsFile())
+            {
+                proc.loadLayerFile (index, res.outputFile);
+                repaint();
+            }
+        }
+        else if (proc.loadLayerFile (index, f))
             repaint();
     }
 
@@ -893,7 +904,7 @@ private:
     void openChooser()
     {
         chooser = std::make_unique<FileChooser> ("Choose a sample", File(),
-                                                 "*.wav;*.wave;*.mp3;*.flac;*.ogg;*.aif;*.aiff;*.m4a");
+                                                 "*.wav;*.wave;*.mp3;*.flac;*.ogg;*.aif;*.aiff;*.m4a;*.tci");
         SafePointer<LayerStrip> sp (this);
         chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles,
                               [sp] (const FileChooser& fc)
@@ -902,7 +913,17 @@ private:
                                   {
                                       const auto f = fc.getResult();
                                       if (f.existsAsFile())
-                                          self->proc.loadLayerFile (self->index, f);
+                                      {
+                                          if (f.hasFileExtension ("tci"))
+                                          {
+                                              const auto dest = BTriggerProcessor::libraryRoot().getChildFile ("My Library");
+                                              auto res = TCI::convertFile (f, dest, nullptr);
+                                              if (res.ok && res.outputFile.existsAsFile())
+                                                  self->proc.loadLayerFile (self->index, res.outputFile);
+                                          }
+                                          else
+                                              self->proc.loadLayerFile (self->index, f);
+                                      }
                                       self->repaint();
                                   }
                               });
@@ -927,11 +948,12 @@ private:
 };
 
 // ---------------------------------------------------------------------------------------------
-class LibraryPanel : public Component, public FileDragAndDropTarget, private Timer
+class LibraryPanel : public Component, public FileDragAndDropTarget, public ServerCatalog::Listener, private Timer
 {
 public:
     explicit LibraryPanel (BTriggerProcessor& p) : proc (p)
     {
+        proc.getServerCatalog().addListener (this);
         for (auto* b : { &tabLibrary, &tabPresets })
         {
             b->setClickingTogglesState (true);
@@ -1015,14 +1037,21 @@ public:
         bar.setColour (ProgressBar::foregroundColourId, Colour (0xff8fc417));
         bar.setColour (ProgressBar::backgroundColourId, Colours::white.withAlpha (0.55f));
 
+        addAndMakeVisible (refreshBtn);
+        refreshBtn.getProperties().set ("primary", true);
+        refreshBtn.onClick = [this]
+        {
+            say ("Refreshing...");
+            proc.getServerCatalog().refreshCatalog();
+        };
+
         addAndMakeVisible (importBtn);
-        importBtn.getProperties().set ("primary", true);
         importBtn.onClick = [this] { startImport(); };
 
         rebuild();
     }
 
-    ~LibraryPanel() override { stopTimer(); job.reset(); tree.setRootItem (nullptr); presetTree.setRootItem (nullptr); }
+    ~LibraryPanel() override { proc.getServerCatalog().removeListener (this); stopTimer(); job.reset(); tree.setRootItem (nullptr); presetTree.setRootItem (nullptr); }
 
     void paint (Graphics& g) override
     {
@@ -1050,9 +1079,10 @@ public:
         search.setBounds (8, 127, 192, 34);
         tree.setBounds (8, 168, 192, 276);
         presetTree.setBounds (8, 127, 192, 317);
-        msg.setBounds (12, 448, 184, 14);
-        importBtn.setBounds (8, 466, 192, 34);
-        bar.setBounds (8, 466, 192, 34);
+        msg.setBounds (12, 440, 184, 14);
+        refreshBtn.setBounds (8, 458, 192, 30);
+        importBtn.setBounds (8, 492, 192, 24);
+        bar.setBounds (8, 458, 192, 30);
         presetName.setBounds (8, 466, 118, 34);
         saveBtn.setBounds (130, 466, 70, 34);
     }
@@ -1204,8 +1234,18 @@ private:
             std::sort (dirs.begin(), dirs.end(), byName);
             std::sort (files.begin(), files.end(), byName);
 
+            if (file == BTriggerProcessor::libraryRoot())
+            {
+                if (owner.proc.getServerCatalog().hasCatalog())
+                {
+                    auto categories = owner.proc.getServerCatalog().getCategories();
+                    for (const auto& cat : categories)
+                        addSubItem (new ServerCategoryItem (owner, cat));
+                }
+            }
+
             for (const auto& d : dirs)
-                if (owner.dirVisible (d) && d != BTriggerProcessor::userPresetDir() && d.getFileName() != "User Samples")   // presets live in the Presets tab
+                if (owner.dirVisible (d) && d != BTriggerProcessor::userPresetDir() && d.getFileName() != "User Samples")
                     addSubItem (new LibItem (owner, d));
             for (const auto& f : files)
                 if (owner.fileVisible (f))
@@ -1216,6 +1256,143 @@ private:
         File file;
         bool isDir;
     };
+
+    // ---- server catalog: items that can be downloaded from trigger.bartists.info
+    class ServerItem : public TreeViewItem
+    {
+    public:
+        ServerItem (LibraryPanel& o, const ServerCatalog::Sample& s) : owner (o), sample (s) {}
+
+        bool mightContainSubItems() override { return false; }
+        String getUniqueName() const override { return "srv:" + String (sample.id); }
+        int getItemHeight() const override { return 28; }
+
+        void paintItem (Graphics& g, int w, int h) override
+        {
+            if (isSelected())
+            {
+                g.setColour (Colour (0xffc4f230));
+                g.fillRoundedRectangle (1.0f, 1.0f, (float) w - 2.0f, (float) h - 2.0f, 8.0f);
+            }
+
+            const auto factDir = FactorySamples::factoryDir (BTriggerProcessor::libraryRoot());
+            const bool downloaded = ServerCatalog::localFile (sample, factDir).existsAsFile();
+
+            if (downloaded)
+            {
+                g.setColour (kInk);
+                static const float hs[6] = { 3.0f, 8.0f, 13.0f, 9.0f, 6.0f, 2.0f };
+                for (int i = 0; i < 6; ++i)
+                    g.fillRoundedRectangle (4.0f + (float) i * 3.0f, (float) h * 0.5f - hs[i] * 0.5f, 1.8f, hs[i], 0.9f);
+            }
+            else
+            {
+                g.setColour (downloading ? kOrange : Colour (0xff57a8e8));
+                Path arrow;
+                const float cx = 10.0f, cy = (float) h * 0.5f;
+                arrow.addTriangle (cx - 4.0f, cy - 3.0f, cx + 4.0f, cy - 3.0f, cx, cy + 4.0f);
+                g.fillPath (arrow);
+                g.fillRect (cx - 1.5f, cy - 7.0f, 3.0f, 5.0f);
+                g.fillRect (cx - 5.0f, cy + 5.0f, 10.0f, 1.5f);
+            }
+
+            g.setColour (downloading ? kInk.withAlpha (0.5f) : kInk);
+            g.setFont (bFont (12.5f, false));
+            g.drawText (sample.name + (downloading ? "  ..." : ""), 26, 0, w - 28, h, Justification::centredLeft, true);
+        }
+
+        void itemClicked (const MouseEvent& e) override
+        {
+            const auto factDir = FactorySamples::factoryDir (BTriggerProcessor::libraryRoot());
+            if (ServerCatalog::localFile (sample, factDir).existsAsFile())
+            {
+                owner.fileClicked (ServerCatalog::localFile (sample, factDir));
+                return;
+            }
+            if (downloading) return;
+            downloading = true;
+            repaintItem();
+            owner.proc.getServerCatalog().downloadSample (sample, factDir);
+        }
+
+        void itemDoubleClicked (const MouseEvent&) override
+        {
+            const auto factDir = FactorySamples::factoryDir (BTriggerProcessor::libraryRoot());
+            const auto f = ServerCatalog::localFile (sample, factDir);
+            if (f.existsAsFile())
+                owner.fileDoubleClicked (f);
+        }
+
+        const ServerCatalog::Sample& getSample() const { return sample; }
+
+    private:
+        LibraryPanel& owner;
+        ServerCatalog::Sample sample;
+        bool downloading = false;
+    };
+
+    class ServerCategoryItem : public TreeViewItem
+    {
+    public:
+        ServerCategoryItem (LibraryPanel& o, const String& cat) : owner (o), category (cat) {}
+
+        bool mightContainSubItems() override { return true; }
+        String getUniqueName() const override { return "srvcat:" + category; }
+        int getItemHeight() const override { return 28; }
+
+        void itemOpennessChanged (bool isNowOpen) override
+        {
+            if (isNowOpen)
+                populate();
+            else
+                clearSubItems();
+        }
+
+        void paintItem (Graphics& g, int w, int h) override
+        {
+            if (isSelected())
+            {
+                g.setColour (Colours::white.withAlpha (0.35f));
+                g.fillRoundedRectangle (1.0f, 1.0f, (float) w - 2.0f, (float) h - 2.0f, 8.0f);
+            }
+            g.setColour (Colour (0xff57a8e8));
+            g.fillRoundedRectangle (3.0f, (float) h * 0.5f - 6.0f, 17.0f, 13.0f, 3.0f);
+            g.fillRoundedRectangle (3.0f, (float) h * 0.5f - 9.0f, 8.0f, 5.0f, 2.0f);
+            g.setColour (kInk);
+            g.setFont (bFont (13.0f));
+            g.drawText (category, 26, 0, w - 28, h, Justification::centredLeft, true);
+        }
+
+        void itemClicked (const MouseEvent&) override { setOpen (! isOpen()); }
+
+    private:
+        void populate()
+        {
+            clearSubItems();
+            auto samples = owner.proc.getServerCatalog().getSamplesInCategory (category);
+            for (const auto& s : samples)
+                addSubItem (new ServerItem (owner, s));
+        }
+
+        LibraryPanel& owner;
+        String category;
+    };
+
+    void catalogUpdated() override { rebuild(); }
+
+    void downloadFinished (const ServerCatalog::Sample& s, bool ok) override
+    {
+        if (ok)
+        {
+            rebuild();
+            say (s.name + " downloaded");
+        }
+        else
+        {
+            say ("Download failed: " + s.name);
+            rebuild();
+        }
+    }
 
     void openAll (TreeViewItem* item)
     {
@@ -1248,6 +1425,7 @@ private:
     {
         tree.setVisible (library);
         search.setVisible (library);
+        refreshBtn.setVisible (library && job == nullptr);
         importBtn.setVisible (library && job == nullptr);
         bar.setVisible (library && job != nullptr);
         presetTree.setVisible (! library);
@@ -1806,28 +1984,24 @@ private:
 
         void run() override
         {
-            int ok = 0, written = 0;
+            int ok = 0;
             String errors;
             const int n = files.size();
             for (int i = 0; i < n && ! threadShouldExit(); ++i)
             {
                 const File f = files[i];
-                const File out = destRoot.getNonexistentChildFile (f.getFileNameWithoutExtension(), {}, false);
-                auto res = TCI::convertFile (f, out, [this, i, n, f] (double p, const String& t)
+                auto res = TCI::convertFile (f, destRoot, [this, i, n, f] (double p, const String& t)
                 {
                     progress = ((double) i + p) / (double) n;
                     setStatus ((n > 1 ? String (i + 1) + "/" + String (n) + "  " : String()) + t);
                     return ! threadShouldExit();
                 });
-                if (res.ok) { ++ok; written += res.written; lastFolder = out; }
+                if (res.ok) { ++ok; lastFolder = destRoot; }
                 else
-                {
-                    out.deleteRecursively();
                     errors << f.getFileName() << ": " << res.error << "  ";
-                }
             }
             const ScopedLock sl (lock);
-            reportText = ok > 0 ? "Converted " + String (written) + " WAVs from " + String (ok) + (ok == 1 ? " TCI" : " TCIs") + (errors.isNotEmpty() ? ". " + errors : String())
+            reportText = ok > 0 ? "Converted " + String (ok) + (ok == 1 ? " TCI" : " TCIs") + (errors.isNotEmpty() ? ". " + errors : String())
                                 : (errors.isNotEmpty() ? errors : String ("Conversion stopped"));
             progress = 1.0;
             finished = true;
@@ -1869,7 +2043,6 @@ private:
         {
             stopTimer();
             const auto report = job->report();
-            const File folder = job->lastFolder;
             job.reset();
             updateBusy();
             search.clear();
@@ -1878,14 +2051,7 @@ private:
             for (int i = 0; i < root->getNumSubItems(); ++i)
                 if (auto* item = dynamic_cast<LibItem*> (root->getSubItem (i)))
                     if (item->getFile().getFileName() == "My Library")
-                    {
                         item->setOpen (true);
-                        if (folder != File())
-                            for (int j = 0; j < item->getNumSubItems(); ++j)
-                                if (auto* kid = dynamic_cast<LibItem*> (item->getSubItem (j)))
-                                    if (kid->getFile() == folder)
-                                        kid->setOpen (true);
-                    }
             say (report);
         }
     }
@@ -1895,6 +2061,7 @@ private:
         const bool busy = job != nullptr;
         const bool lib = tabLibrary.getToggleState();
         bar.setVisible (busy && lib);
+        refreshBtn.setVisible (! busy && lib);
         importBtn.setVisible (! busy && lib);
     }
 
@@ -1906,7 +2073,8 @@ private:
     File renaming;
     bool renamingPreset = false;
     Label msg;
-    TextButton importBtn { String::fromUTF8 ("\xef\xbc\x8b IMPORT TO MY LIBRARY") };
+    TextButton refreshBtn { "REFRESH" };
+    TextButton importBtn { String::fromUTF8 ("\xef\xbc\x8b IMPORT") };
     std::unique_ptr<LibItem> root;
     std::unique_ptr<FileChooser> chooser;
 };

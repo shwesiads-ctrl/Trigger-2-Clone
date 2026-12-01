@@ -1,0 +1,6 @@
+uploads/Kicks/*
+uploads/Snares/*
+uploads/Toms/*
+!uploads/Kicks/.gitkeep
+!uploads/Snares/.gitkeep
+!uploads/Toms/.gitkeep

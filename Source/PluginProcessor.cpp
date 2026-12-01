@@ -53,6 +53,7 @@ BTriggerProcessor::BTriggerProcessor()
     pSuppress = apvts.getRawParameterValue ("suppress");
     pOutGain = apvts.getRawParameterValue ("outGain");
     pMix     = apvts.getRawParameterValue ("mix");
+    pVelocity = apvts.getRawParameterValue ("velocity");
     pReplace = apvts.getRawParameterValue ("replace");
     for (int i = 0; i < BT::Fx::Count; ++i)
         fxp[i] = apvts.getRawParameterValue (BT::Fx::def (i).id);
@@ -69,7 +70,6 @@ BTriggerProcessor::BTriggerProcessor()
     }
 
     FactorySamples::install (libraryRoot());
-    loadDefaultLayers();
 }
 
 juce::File BTriggerProcessor::libraryRoot()
@@ -338,7 +338,6 @@ void BTriggerProcessor::resetAll()
         layerActive[l].store (l < 4);
         clearLayer (l);
     }
-    loadDefaultLayers();
     ++structureRevision;
 }
 
@@ -516,7 +515,9 @@ void BTriggerProcessor::updateLayerCache()
 
 void BTriggerProcessor::fireVoices (float peak)
 {
-    const float vel = std::pow (juce::jlimit (0.001f, 1.0f, peak), 0.6f);
+    const float curve = pVelocity->load() * 0.01f;
+    const float exponent = curve * 1.2f;
+    const float vel = std::pow (juce::jlimit (0.001f, 1.0f, peak), exponent);
 
     for (int l = 0; l < kLayers; ++l)
     {

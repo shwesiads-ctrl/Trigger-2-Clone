@@ -1,8 +1,7 @@
 #pragma once
 #include <juce_audio_formats/juce_audio_formats.h>
 
-// Generates the built-in kick, snare and tom samples the first time the plugin runs,
-// so the library is never empty. Files are written under <Documents>/B Trigger/.
+// Creates the library directory structure. Samples are downloaded from the server on demand.
 namespace FactorySamples
 {
     juce::File factoryDir (const juce::File& libraryRoot);

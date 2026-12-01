@@ -5,6 +5,7 @@
 #include "Parameters.h"
 #include "Effects.h"
 #include "SampleData.h"
+#include "ServerCatalog.h"
 
 class BTriggerProcessor : public juce::AudioProcessor
 {
@@ -85,6 +86,8 @@ public:
 
     void previewFile (const juce::File& file);
     void manualTrigger (float velocity) { manualVel.store (velocity); }
+
+    ServerCatalog& getServerCatalog() { return serverCatalog; }
 
     std::atomic<int> layerRevision { 0 };
 
@@ -170,6 +173,7 @@ private:
     std::atomic<float>* pDetail = nullptr;
     std::atomic<float>* pOutGain = nullptr;
     std::atomic<float>* pMix = nullptr;
+    std::atomic<float>* pVelocity = nullptr;
     std::atomic<float>* pReplace = nullptr;
     std::atomic<float>* pLvl[kLayers] {};
     std::atomic<float>* pPan[kLayers] {};
@@ -213,6 +217,8 @@ private:
     float colMax = 0.0f;
     int wpos = 0;
     bool markPending = false;
+
+    ServerCatalog serverCatalog;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BTriggerProcessor)
 };
