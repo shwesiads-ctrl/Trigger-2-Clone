@@ -954,13 +954,6 @@ public:
     explicit LibraryPanel (BTriggerProcessor& p) : proc (p)
     {
         proc.getServerCatalog().addListener (this);
-        {
-            juce::Component::SafePointer<LibraryPanel> safeThis (this);
-            juce::Timer::callAfterDelay (2000, [safeThis] {
-                if (safeThis != nullptr && ! safeThis->proc.getServerCatalog().hasCatalog())
-                    safeThis->proc.getServerCatalog().refreshCatalog();
-            });
-        }
         for (auto* b : { &tabLibrary, &tabPresets })
         {
             b->setClickingTogglesState (true);
@@ -1044,8 +1037,15 @@ public:
         bar.setColour (ProgressBar::foregroundColourId, Colour (0xff8fc417));
         bar.setColour (ProgressBar::backgroundColourId, Colours::white.withAlpha (0.55f));
 
+        addAndMakeVisible (refreshBtn);
+        refreshBtn.getProperties().set ("primary", true);
+        refreshBtn.onClick = [this]
+        {
+            say ("Refreshing...");
+            proc.getServerCatalog().refreshCatalog();
+        };
+
         addAndMakeVisible (importBtn);
-        importBtn.getProperties().set ("primary", true);
         importBtn.onClick = [this] { startImport(); };
 
         rebuild();
@@ -1079,9 +1079,10 @@ public:
         search.setBounds (8, 127, 192, 34);
         tree.setBounds (8, 168, 192, 276);
         presetTree.setBounds (8, 127, 192, 317);
-        msg.setBounds (12, 448, 184, 14);
-        importBtn.setBounds (8, 466, 192, 34);
-        bar.setBounds (8, 466, 192, 34);
+        msg.setBounds (12, 440, 184, 14);
+        refreshBtn.setBounds (8, 458, 192, 30);
+        importBtn.setBounds (8, 492, 192, 24);
+        bar.setBounds (8, 458, 192, 30);
         presetName.setBounds (8, 466, 118, 34);
         saveBtn.setBounds (130, 466, 70, 34);
     }
@@ -1352,6 +1353,7 @@ private:
     {
         tree.setVisible (library);
         search.setVisible (library);
+        refreshBtn.setVisible (library && job == nullptr);
         importBtn.setVisible (library && job == nullptr);
         bar.setVisible (library && job != nullptr);
         presetTree.setVisible (! library);
@@ -1987,6 +1989,7 @@ private:
         const bool busy = job != nullptr;
         const bool lib = tabLibrary.getToggleState();
         bar.setVisible (busy && lib);
+        refreshBtn.setVisible (! busy && lib);
         importBtn.setVisible (! busy && lib);
     }
 
@@ -1998,7 +2001,8 @@ private:
     File renaming;
     bool renamingPreset = false;
     Label msg;
-    TextButton importBtn { String::fromUTF8 ("\xef\xbc\x8b IMPORT TO MY LIBRARY") };
+    TextButton refreshBtn { "REFRESH" };
+    TextButton importBtn { String::fromUTF8 ("\xef\xbc\x8b IMPORT") };
     std::unique_ptr<LibItem> root;
     std::unique_ptr<FileChooser> chooser;
 };

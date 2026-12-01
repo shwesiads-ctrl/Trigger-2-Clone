@@ -70,7 +70,6 @@ BTriggerProcessor::BTriggerProcessor()
     }
 
     FactorySamples::install (libraryRoot());
-    loadDefaultLayers();
 }
 
 juce::File BTriggerProcessor::libraryRoot()
@@ -339,7 +338,6 @@ void BTriggerProcessor::resetAll()
         layerActive[l].store (l < 4);
         clearLayer (l);
     }
-    loadDefaultLayers();
     ++structureRevision;
 }
 
