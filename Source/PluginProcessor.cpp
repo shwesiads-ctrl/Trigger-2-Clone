@@ -1,5 +1,4 @@
 #include "PluginProcessor.h"
-#include "Presets.h"
 #include "PluginEditor.h"
 #include "FactorySamples.h"
 
@@ -132,14 +131,6 @@ bool BTriggerProcessor::loadLayerFile (int layer, const juce::File& file)
     return true;
 }
 
-bool BTriggerProcessor::loadFactoryFile (int layer, const juce::String& fileName)
-{
-    const auto dir = FactorySamples::factoryDir (libraryRoot());
-    juce::Array<juce::File> found;
-    dir.findChildFiles (found, juce::File::findFiles, true, fileName);
-    return ! found.isEmpty() && loadLayerFile (layer, found.getFirst());
-}
-
 void BTriggerProcessor::clearLayer (int layer)
 {
     if (layer < 0 || layer >= kLayers)
@@ -234,13 +225,6 @@ void BTriggerProcessor::ensureLayerActive (int layer)
 juce::String BTriggerProcessor::layerFileName (int layer) const
 {
     return layerPaths[layer].isEmpty() ? juce::String() : juce::File (layerPaths[layer]).getFileName();
-}
-
-void BTriggerProcessor::loadDefaultLayers()
-{
-    loadFactoryFile (0, "Kick_Close.wav");
-    loadFactoryFile (1, "Kick_Body.wav");
-    loadFactoryFile (2, "Kick_Room.wav");
 }
 
 void BTriggerProcessor::previewFile (const juce::File& file)
@@ -346,55 +330,6 @@ void BTriggerProcessor::resetAll()
 juce::File BTriggerProcessor::userPresetDir()
 {
     return libraryRoot().getChildFile ("User Presets");
-}
-
-void BTriggerProcessor::applyFactoryPreset (int index)
-{
-    const auto& list = BTPresets::factory();
-    if (index < 0 || index >= (int) list.size())
-        return;
-    const auto& pr = list[(size_t) index];
-
-    for (auto* prm : getParameters())
-        if (auto* p = dynamic_cast<juce::RangedAudioParameter*> (prm))
-            p->setValueNotifyingHost (p->getDefaultValue());
-
-    auto set = [this] (const juce::String& id, float v)
-    {
-        if (auto* p = apvts.getParameter (id))
-            p->setValueNotifyingHost (p->convertTo0to1 (v));
-    };
-
-    const auto dir = FactorySamples::factoryDir (libraryRoot());
-    const int n = juce::jmin ((int) pr.layers.size(), kLayers);
-    for (int l = 0; l < kLayers; ++l)
-    {
-        layerNames[l] = {};
-        layerActive[l].store (l < n);
-        if (l < n)
-        {
-            const auto& ls = pr.layers[(size_t) l];
-            const auto f = dir.getChildFile (ls.file);
-            if (f.existsAsFile())
-            {
-                if (! (layerHasSample (l) && layerPaths[l] == f.getFullPathName()))
-                    loadLayerFile (l, f);
-            }
-            else
-                clearLayer (l);
-            set (BT::lvlId (l), ls.level);
-            set (BT::tuneId (l), ls.tune);
-            set (BT::panId (l), ls.pan * 100.0f);
-        }
-        else
-            clearLayer (l);
-    }
-    for (const auto& kv : pr.params)
-        set (kv.first, kv.second);
-
-    currentPreset = pr.name;
-    ++structureRevision;
-    ++presetRevision;
 }
 
 bool BTriggerProcessor::saveUserPreset (const juce::String& rawName, const juce::File& folder)

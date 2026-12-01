@@ -51,7 +51,6 @@ public:
 
     // Message-thread sample handling
     bool loadLayerFile (int layer, const juce::File& file);
-    bool loadFactoryFile (int layer, const juce::String& fileName);
     void clearLayer (int layer);
     bool layerHasSample (int layer) const { return layerPaths[layer].isNotEmpty(); }
     juce::String layerDisplayName (int layer) const;   // custom name, or "Layer N"
@@ -76,9 +75,8 @@ public:
     void copyToOtherAB();            // copies the current settings into the other slot
     void resetAll();                 // everything back to the starting sound
 
-    // ---- presets: 100 factory presets (in code) and user presets saved as .btp files
+    // ---- user presets saved as .btp files
     static juce::File userPresetDir();
-    void applyFactoryPreset (int index);
     bool saveUserPreset (const juce::String& name, const juce::File& folder);   // false if the name is unusable
     bool loadUserPreset (const juce::File& file);
     juce::String currentPreset;      // shown in the library panel
@@ -132,7 +130,6 @@ private:
     };
 
     SampleData::Ptr readSample (const juce::File& file);
-    void loadDefaultLayers();
     void refreshSamples();
     void updateLayerCache();
     void fireVoices (float peak);

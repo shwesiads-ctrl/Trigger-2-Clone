@@ -4,7 +4,6 @@
 #include <functional>
 #include "PluginProcessor.h"
 #include "FactorySamples.h"
-#include "Presets.h"
 #include "TciConverter.h"
 
 // All custom UI pieces for B Trigger: look and feel, meters, waveform, knobs, layer strips, library.
@@ -1749,20 +1748,18 @@ private:
     class PresetItem : public TreeViewItem
     {
     public:
-        enum Kind { FactoryRoot, Kit, Factory, UserRoot, UserDir, UserFile };
+        enum Kind { Root, UserRoot, UserDir, UserFile };
 
-        PresetItem (LibraryPanel& o, Kind k, const String& l, int idx = -1, const File& f = {})
-            : owner (o), kind (k), label (l), index (idx), file (f) {}
+        PresetItem (LibraryPanel& o, Kind k, const String& l, const File& f = {})
+            : owner (o), kind (k), label (l), file (f) {}
 
-        bool isGroup() const { return kind != Factory && kind != UserFile; }
+        bool isGroup() const { return kind != UserFile; }
         bool mightContainSubItems() override { return isGroup(); }
         String getUniqueName() const override
         {
             switch (kind)
             {
-                case FactoryRoot: return "pf";
-                case Kit:         return "pk:" + label;
-                case Factory:     return "pp:" + String (index);
+                case Root:        return "root";
                 case UserRoot:    return "pu";
                 default:          return "pf:" + file.getFullPathName();
             }
@@ -1827,24 +1824,7 @@ private:
         void populate()
         {
             clearSubItems();
-            const auto& all = BTPresets::factory();
-            if (kind == FactoryRoot)
-            {
-                StringArray seen;
-                for (const auto& p : all)
-                    if (! seen.contains (p.kit))
-                    {
-                        seen.add (p.kit);
-                        addSubItem (new PresetItem (owner, Kit, p.kit));
-                    }
-            }
-            else if (kind == Kit)
-            {
-                for (int i = 0; i < (int) all.size(); ++i)
-                    if (all[(size_t) i].kit == label)
-                        addSubItem (new PresetItem (owner, Factory, all[(size_t) i].name, i));
-            }
-            else if (kind == UserRoot || kind == UserDir)
+            if (kind == UserRoot || kind == UserDir)
             {
                 Array<File> dirs, files;
                 file.findChildFiles (dirs, File::findDirectories | File::ignoreHiddenFiles, false);
@@ -1853,16 +1833,15 @@ private:
                 std::sort (dirs.begin(), dirs.end(), byName);
                 std::sort (files.begin(), files.end(), byName);
                 for (const auto& d : dirs)
-                    addSubItem (new PresetItem (owner, UserDir, d.getFileName(), -1, d));
+                    addSubItem (new PresetItem (owner, UserDir, d.getFileName(), d));
                 for (const auto& f : files)
-                    addSubItem (new PresetItem (owner, UserFile, f.getFileNameWithoutExtension(), -1, f));
+                    addSubItem (new PresetItem (owner, UserFile, f.getFileNameWithoutExtension(), f));
             }
         }
 
         LibraryPanel& owner;
         Kind kind;
         String label;
-        int index;
         File file;
     };
 
@@ -1881,26 +1860,21 @@ private:
             presetRoot->getSubItem (0)->setOpen (true);
     }
 
-    // invisible root: "Factory Presets" and "User Presets"
+    // Invisible root containing only the saved user presets.
     class RootItem : public PresetItem
     {
     public:
-        explicit RootItem (LibraryPanel& o) : PresetItem (o, FactoryRoot, "root"), own (o)
+        explicit RootItem (LibraryPanel& o) : PresetItem (o, Root, "root")
         {
-            addSubItem (new PresetItem (o, FactoryRoot, "Factory Presets"));
-            addSubItem (new PresetItem (o, UserRoot, "User Presets", -1, BTriggerProcessor::userPresetDir()));
+            addSubItem (new PresetItem (o, UserRoot, "User Presets", BTriggerProcessor::userPresetDir()));
         }
         String getUniqueName() const override { return "root"; }
         void itemOpennessChanged (bool) override {}
-    private:
-        LibraryPanel& own;
     };
 
     void loadPreset (const PresetItem& it)
     {
-        if (it.getKind() == PresetItem::Factory)
-            proc.applyFactoryPreset (it.getUniqueName().fromFirstOccurrenceOf (":", false, false).getIntValue());
-        else if (it.getKind() == PresetItem::UserFile)
+        if (it.getKind() == PresetItem::UserFile)
         {
             if (! proc.loadUserPreset (it.getFile()))
             {
@@ -1974,8 +1948,6 @@ private:
             m.addItem (3, "Rename");
             m.addItem (1, it.getKind() == PresetItem::UserDir ? "Delete folder" : "Delete");
         }
-        else if (! inUser)
-            m.addItem (2, "Factory presets can't be changed", false);
         SafePointer<LibraryPanel> sp (this);
         m.showMenuAsync (PopupMenu::Options(), [sp, f, folder] (int r)
                          {

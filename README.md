@@ -146,11 +146,8 @@ The library lives in `Documents/B Trigger/`.
 
 ![The presets tab](docs/ui-presets.png)
 
-A folder tree, in the **PRESETS** tab.
+The **PRESETS** tab contains only presets you save.
 
-- **Factory Presets** — 25 kits with four presets each (Kick, Snare, Tom 1, Tom 2), 100 in all. They are
-  variations on the built-in modelled sounds — layering, tuning, EQ, compression, room, gate, echo — not
-  recordings of real kits.
 - **User Presets** — type a name and press **SAVE**. Click a preset to load it, right-click or press Delete to
   remove it. They are `.btp` files in `Documents/B Trigger/User Presets`.
 
