@@ -1236,9 +1236,12 @@ private:
 
             if (file == BTriggerProcessor::libraryRoot())
             {
-                auto categories = owner.proc.getServerCatalog().getCategories();
-                for (const auto& cat : categories)
-                    addSubItem (new ServerCategoryItem (owner, cat));
+                if (owner.proc.getServerCatalog().hasCatalog())
+                {
+                    auto categories = owner.proc.getServerCatalog().getCategories();
+                    for (const auto& cat : categories)
+                        addSubItem (new ServerCategoryItem (owner, cat));
+                }
             }
 
             for (const auto& d : dirs)
