@@ -5,23 +5,22 @@ original drum (or mixed with it). VST3, Audio Unit and a standalone app, for Win
 
 Free software, built with [JUCE](https://juce.com).
 
-![The B Trigger interface](docs/ui-basic.png)
-
 ## Download
 
-| | |
+| Platform | Download |
 |---|---|
 | **Windows** | [B-Trigger-Windows.zip](https://github.com/shwesiads-ctrl/Trigger-2-Clone/releases/download/Windows-latest/B-Trigger-Windows.zip) |
 | **macOS** | [B-Trigger-macOS.zip](https://github.com/shwesiads-ctrl/Trigger-2-Clone/releases/download/macOS-latest/B-Trigger-macOS.zip) |
 
 These links always point at the newest build. The [releases page](https://github.com/shwesiads-ctrl/Trigger-2-Clone/releases)
-says which commit each one was built from.
+says which commit each one was built from. The macOS ZIP includes a universal VST3, Audio Unit and
+standalone app for both Apple Silicon (`arm64`) and Intel (`x86_64`).
 
 ## Install
 
 | File in the zip | Where it goes | Used by |
 |---|---|---|
-| `B Trigger.vst3` | Windows: `C:\Program Files\Common Files\VST3\`<br>macOS: `/Library/Audio/Plug-Ins/VST3/` | Studio One, Cubase, FL Studio, Live, Reaper |
+| `B Trigger.vst3` | Windows: `C:\Program Files\Common Files\VST3\`<br>macOS: `~/Library/Audio/Plug-Ins/VST3/` | Studio One, Cubase, FL Studio, Live, Reaper |
 | `B Trigger.component` | macOS: `/Library/Audio/Plug-Ins/Components/` | Logic Pro, GarageBand, Final Cut |
 | `B Trigger.exe` / `B Trigger.app` | anywhere you like | runs on its own, without a DAW |
 
@@ -30,31 +29,42 @@ says which commit each one was built from.
 warning: choose *More info*, then *Run anyway*. The plugin is not signed with a paid certificate, so Windows
 has nothing to check it against.
 
-**macOS.** Copy the files, then clear the quarantine flag (see below) and rescan in your DAW. Logic only looks
-for Audio Units when it starts, so quit Logic first; if it still does not appear, run
-`killall -9 AudioComponentRegistrar`, open Logic again and let it scan. **Logic Pro > Settings > Plug-in Manager**
-shows the result and can rescan. The plugin appears under the manufacturer **Bartists Info**.
+**macOS VST3.**
 
-### macOS: "B Trigger.vst3 is damaged and can't be opened"
+1. Download and extract **B-Trigger-macOS.zip**.
+2. In Finder, choose **Go → Go to Folder** and enter `~/Library/Audio/Plug-Ins/VST3/`.
+   Create the folder if needed, then copy the entire **B Trigger.vst3** bundle into it.
+3. The build is ad-hoc signed, but is not Apple-notarized. If macOS blocks this downloaded build,
+   clear its quarantine flag in Terminal:
 
-Nothing is damaged. macOS puts a quarantine flag on anything downloaded from the internet and refuses to open it
-unless Apple has notarized it, which needs a paid Apple Developer account. Clear the flag yourself:
+   ```sh
+   xattr -dr com.apple.quarantine "$HOME/Library/Audio/Plug-Ins/VST3/B Trigger.vst3"
+   ```
+
+4. Restart your DAW and rescan VST3 plugins. Look for **B Trigger** under **Bartists Info**.
+
+For all users on the Mac, you can install into `/Library/Audio/Plug-Ins/VST3/` instead; use that exact
+location in the `xattr` command if you choose it. Updating requires replacing the old bundle and rescanning.
+
+**Logic Pro / GarageBand.** These hosts use the Audio Unit, so install **B Trigger.component** into
+`~/Library/Audio/Plug-Ins/Components/`, clear its quarantine flag if needed, and restart the host:
 
 ```sh
-xattr -dr com.apple.quarantine "/Library/Audio/Plug-Ins/VST3/B Trigger.vst3"
-xattr -dr com.apple.quarantine "/Library/Audio/Plug-Ins/Components/B Trigger.component"
-xattr -dr com.apple.quarantine "/Applications/B Trigger.app"
+xattr -dr com.apple.quarantine "$HOME/Library/Audio/Plug-Ins/Components/B Trigger.component"
 ```
 
-Then open your DAW again and rescan. Do this each time you download a new build.
+Logic's **Settings → Plug-in Manager** can rescan the Audio Unit. The standalone **B Trigger.app** can be
+copied to Applications and opened without a DAW.
 
 ## Quick start
 
 1. Put B Trigger on a drum track (kick, snare or tom) as an insert effect.
 2. Play the track. Red is what the trigger detector hears; the two white lines are the threshold.
 3. Turn **SENSITIVITY** until there is an orange marker on every hit you want, and none in between.
-4. Pick a sample in the library and double-click it, or drag it onto a layer.
-5. **REPLACE ORIGINAL** is on, so only your sample plays. Switch it off and use **MIX** to blend instead.
+4. In **LIBRARY**, press **REFRESH** to show the server **Kicks**, **Snares** and **Toms** categories.
+5. Click a server sample to download it. TCI samples convert to WAV in the same category. Once ready,
+   double-click the sample or drag it onto a layer. You can also import your own audio into **My Library**.
+6. **REPLACE ORIGINAL** is on, so only your sample plays. Switch it off and use **MIX** to blend instead.
 
 The plugin reports a latency of about 1.5 ms so the samples stay lined up with the original drums.
 
@@ -63,7 +73,8 @@ The plugin reports a latency of about 1.5 ms so the samples stay lined up with t
 ### Top bar
 
 - **A / B** — two complete sets of settings, for comparing. B starts as a copy of A the first time you open it.
-  **COPY TO B** (or **COPY TO A**) copies the current settings across. Both are kept with the project.
+  **COPY TO B** (or **COPY TO A**) copies the current settings across. The current settings are saved with
+  the project; the other A/B snapshot is kept only for the current plugin session.
 - **RESET** — puts every knob, layer and effect back to the starting sound. The first click turns the button
   into *SURE?*; a second click within three seconds does it.
 - **BYPASS** — passes the audio straight through and plays no samples. The detector keeps running and the
@@ -139,14 +150,12 @@ The library lives in `Documents/B Trigger/`.
 - **My Library** — **IMPORT TO MY LIBRARY** copies WAV, MP3, FLAC, OGG, AIFF and M4A files in. You can also drop
   files straight onto the library or onto a layer.
 - Click a file to hear it; double-click to load it into the first empty layer.
-- Right-click a file or folder for **New folder**, **Rename** and **Delete** (or select and press Delete / F2).
-  Deleted items go to the trash. The Factory folder cannot be changed.
+- Inside **My Library**, right-click a file or folder for **New folder**, **Rename** and **Delete**
+  (or select and press Delete / F2). Server categories are managed through the server catalog.
 
 ### Presets
 
-![The presets tab](docs/ui-presets.png)
-
-The **PRESETS** tab contains only presets you save.
+The **PRESETS** tab contains only presets you save; no Factory Presets are included.
 
 - **User Presets** — type a name and press **SAVE**. Click a preset to load it, right-click or press Delete to
   remove it. They are `.btp` files in `Documents/B Trigger/User Presets`.
@@ -170,13 +179,18 @@ ON/OFF switch and all start off, so the sound is unchanged until you turn one on
 
 ## Importing `.tci` files
 
-Drop a Steven Slate Trigger `.tci` file on the library and it is converted in the background, with a progress
-bar, into a new folder in My Library: 24-bit WAVs named `FAMILY_MIC_V##_RR#.wav` (velocity layer and round
-robin, ordered by attack peak) plus a `MAP.txt` describing what was decoded. V1, V2 and Instrument Editor files
-work, mono and stereo.
+Import or drop a Steven Slate Trigger `.tci` file into the library. Conversion runs in the background
+with a progress bar and writes one 24-bit WAV, named after the TCI file, into **My Library**. The converter
+selects the best decoded sample from the container; it does not create a playable velocity-layer or
+round-robin instrument. V1, V2 and Instrument Editor containers, mono and stereo, are supported.
 
-Limits: stereo samples lose roughly the first 2 ms of their attack, which has not been decoded yet, and a mono
-sample the solver cannot work out is skipped and listed in `MAP.txt`.
+TCI files downloaded from the server convert inside their **Kicks**, **Snares** or **Toms** category instead.
+The converted `.wav` stays in that category and supports preview, double-click loading and drag to a layer.
+On REFRESH, matching older server conversions in My Library are moved to their server category when no
+converted file is already present there.
+
+Limits: stereo decoding can leave roughly the first 2 ms of the attack silent. Undecodable samples are
+skipped; if nothing can be decoded, the app reports a conversion error.
 
 **Only convert libraries you own, and keep the results to yourself.** The samples still belong to the company
 that made them.
@@ -199,8 +213,9 @@ cmake --build build --config Release --parallel
 
 The plugins end up in `build/BTrigger_artefacts/Release/`. Point the build at a JUCE checkout you already have
 with `-DBTRIGGER_JUCE_DIR=/path/to/JUCE`. On macOS, add
-`-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"` for a universal build. Every push is built for Windows and macOS by
-[GitHub Actions](.github/workflows/build.yml), which also runs Apple's `auval` on the Audio Unit.
+`-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"` for a universal build. Code pushes are built for Windows and macOS by
+[GitHub Actions](.github/workflows/build.yml), which also runs Apple's `auval` on the Audio Unit as a diagnostic check. Documentation-only pushes
+skip the build. Windows builds also run catalog/download regression tests before publishing.
 
 ## Credits
 
